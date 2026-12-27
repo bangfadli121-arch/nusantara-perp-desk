@@ -223,8 +223,8 @@ def get_positions(api_key):
         sym = item.get("symbol")
         qty = float(item.get("qty", item.get("quantity", 0)) or 0)
         if sym and qty != 0:
-            entry = item.get("avg_entry_price") or item.get("entry_price") \
-                or item.get("avg_price")
+            entry = item.get("avg_cost") or item.get("avg_entry_price") \
+                or item.get("entry_price") or item.get("avg_price")
             out[sym] = {"qty": qty,
                         "entry": float(entry) if entry else None,
                         "raw": item}
@@ -252,7 +252,9 @@ def place_order(api_key, state, symbol, side, qty, effect):
         "position_effect": effect,
     }
     status, data = api("/v1/orders", "POST", body, api_key, retries=1)
-    if status not in (200, 201) or not isinstance(data, dict):
+    # The venue answers 202 Accepted; the fill lands asynchronously and
+    # is confirmed by polling the order below.
+    if status not in (200, 201, 202) or not isinstance(data, dict):
         log(f"order {client_id} {side} {qty_str} {symbol} {effect} "
             f"-> HTTP {status}: {str(data)[:300]}")
         return None
@@ -359,6 +361,26 @@ def run_cycle(api_key, state, dry=False):
     log("equity %.2f day_pnl %+.2f positions %s signals %s" % (
         equity, day_pnl, sorted(positions),
         {c: s[0] for c, s in signals.items() if s[0]}))
+
+    # Adopt any live position we have no meta for (e.g. opened before a
+    # restart) so TP/SL/trailing management always has an entry price.
+    meta0 = state.setdefault("positions_meta", {})
+    for sym, pos in positions.items():
+        if sym not in meta0 and pos.get("entry"):
+            opened = pos["raw"].get("opened_at")
+            try:
+                opened_ts = datetime.fromisoformat(
+                    opened.replace("Z", "+00:00")).timestamp()
+            except (AttributeError, ValueError):
+                opened_ts = now
+            meta0[sym] = {"entry": pos["entry"], "opened_at": opened_ts,
+                          "peak_ret": 0.0, "guarantee": False,
+                          "coin": sym.split("-")[0]}
+            if not state.get("fills_seen"):
+                state["fills_seen"] = 1
+                state["last_fill_at"] = opened_ts
+            log(f"adopted position {sym} entry={pos['entry']}")
+    save_state(state)
 
     if dry:
         for coin, (d, s) in signals.items():
