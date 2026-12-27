@@ -1,5 +1,9 @@
 # Nusantara Perp Desk
 
+![make.fun](https://make.fun/badge/predicted-perps-week-01.svg)
+![rank](https://make.fun/badge/predicted-perps-week-01/bangfadli121-arch/nusantara-perp-desk/rank.svg)
+![reward](https://make.fun/badge/predicted-perps-week-01/bangfadli121-arch/nusantara-perp-desk/reward.svg)
+
 Paper-trading perpetuals bot for [predicted.gg](https://predicted.gg),
 entered in the make.fun competition
 [predicted-perps-week-01](https://make.fun/c/predicted-perps-week-01).
